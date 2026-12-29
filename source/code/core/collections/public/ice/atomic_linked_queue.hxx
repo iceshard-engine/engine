@@ -105,6 +105,8 @@ namespace ice
     template<ice::concepts::LinkedListNode DerivedNodeType>
     inline constexpr void AtomicLinkedQueue<NodeType>::push_back(DerivedNodeType* node) noexcept
     {
+        std::atomic_thread_fence(std::memory_order_release);
+
         NodeType* const previous_tail = _tail.exchange(node, std::memory_order_relaxed);
 
         if (previous_tail == nullptr)
@@ -115,8 +117,6 @@ namespace ice
         {
             previous_tail->_next = node;
         }
-
-        std::atomic_thread_fence(std::memory_order_release);
     }
 
     template<ice::concepts::LinkedListNode NodeType>
@@ -139,6 +139,8 @@ namespace ice
         // - We set the previous_tail->next pointer to the pushed range head or set is as the new head.
         // - All other values are still intact and the operation is still atomic like it was in the single node case.
 
+        std::atomic_thread_fence(std::memory_order_release);
+
         NodeType* const previous_tail = _tail.exchange(range._tail, std::memory_order_relaxed);
 
         if (previous_tail == nullptr)
@@ -150,14 +152,13 @@ namespace ice
             previous_tail->_next = range._head;
         }
 
-        std::atomic_thread_fence(std::memory_order_release);
         return true;
     }
 
     template<ice::concepts::LinkedListNode NodeType>
     inline constexpr auto AtomicLinkedQueue<NodeType>::take_front() noexcept -> NodeType*
     {
-        NodeType* volatile result_node = _head.exchange(nullptr, std::memory_order_relaxed);
+        NodeType* volatile result_node = _head.exchange(nullptr, std::memory_order_acquire);
 
         if (result_node == nullptr)
         {
@@ -207,7 +208,7 @@ namespace ice
     {
         ice::AtomicLinkedQueueRange<NodeType> result{ ._head = nullptr, ._tail = nullptr };
 
-        NodeType* const head_result = _head.exchange(nullptr, std::memory_order_relaxed);
+        NodeType* const head_result = _head.exchange(nullptr, std::memory_order_acquire);
 
         // If a value existed at the '_head' that means when we take the current '_tail'
         //   all values are explicitly accessible only to us!
